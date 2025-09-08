@@ -1,0 +1,356 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container-fluid py-4">
+  <div class="row g-4">
+    <!-- Left column: Create ticket -->
+    <div class="col-lg-4">
+      <div class="card shadow-lg border-0 rounded-3 h-100">
+        <div class="card-body">
+          <h5 class="card-title fw-semibold mb-3">🎫 Create Ticket</h5>
+          <form id="createForm">
+            <div class="mb-3">
+              <input class="form-control form-control-lg" name="title" placeholder="Title" required>
+            </div>
+            <div class="mb-3">
+              <textarea class="form-control" name="description" rows="3" placeholder="Describe the issue" required></textarea>
+            </div>
+            <div class="row">
+              <div class="col-md-6 mb-3">
+                <label class="form-label fw-semibold">Priority</label>
+                <select class="form-select" name="priority">
+                  <option>low</option>
+                  <option selected>medium</option>
+                  <option>high</option>
+                  <option>urgent</option>
+                </select>
+              </div>
+              <div class="col-md-6 mb-3">
+                <label class="form-label fw-semibold">Channel</label>
+                <select class="form-select" name="channel">
+                  <option selected>web</option>
+                  <option>email</option>
+                  <option>phone</option>
+                  <option>whatsapp</option>
+                  <option>chat</option>
+                </select>
+              </div>
+            </div>
+            <div class="mb-3">
+              <input class="form-control" name="category" placeholder="Category (e.g., network)">
+            </div>
+            <div class="mb-3">
+              <input type="email" class="form-control" name="email" placeholder="Your Email">
+            </div>
+            <button class="btn btn-primary w-100 shadow-sm">Submit Ticket</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right column: Ticket list -->
+    <div class="col-lg-8">
+      <div class="card shadow-lg border-0 rounded-3">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h5 class="card-title fw-semibold mb-0">📋 Tickets</h5>
+            <div class="d-flex gap-2">
+              <input type="text" id="searchInput" class="form-control form-control-sm" placeholder="Search...">
+              <select id="filterStatus" class="form-select form-select-sm">
+                <option value="">All Status</option>
+                <option>open</option>
+                <option>in_progress</option>
+                <option>resolved</option>
+                <option>escalated</option>
+                <option>closed</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>ID</th>
+                  <th>Title</th>
+                  <th>Priority</th>
+                  <th>Status</th>
+                  <th>Channel</th>
+                  <th>Category</th>
+                  <th>Created</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="ticketsTable"></tbody>
+            </table>
+          </div>
+          <div id="pagination" class="mt-3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Ticket Drawer -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="ticketDrawer">
+  <div class="offcanvas-header border-bottom">
+    <h5 class="offcanvas-title fw-semibold">Ticket Details</h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body">
+    <div id="ticketDetails" class="mb-3">
+      <p class="text-muted">Select a ticket to view details.</p>
+    </div>
+    <div id="replySection" style="display:none; margin-top:1rem;">
+      <h6 class="fw-semibold">Reply to Ticket</h6>
+      <textarea id="replyMessage" class="form-control mb-2" rows="3" placeholder="Type your message..."></textarea>
+      <button class="btn btn-success shadow-sm" id="sendReplyBtn">Send Reply</button>
+      <div id="replyStatus" class="mt-2 text-success small"></div>
+    </div>
+  </div>
+</div>
+<script>
+const USERS = {{ users|tojson if users is defined else '[]' }};
+const CURRENT_USER = {
+  id: {{ current_user.id if current_user.is_authenticated else 'null' }},
+  role: "{{ current_user.role if current_user.is_authenticated else '' }}"
+};
+
+let currentPage = 1;
+const perPage = 25;
+
+/* --- Helper functions --- */
+function priorityBadge(priority){
+  const map = {urgent:"bg-danger", high:"bg-warning text-dark", medium:"bg-info text-dark", low:"bg-secondary"};
+  return `<span class="badge ${map[priority]||'bg-secondary'} text-uppercase">${priority}</span>`;
+}
+
+function statusBadge(status){
+  const map = {open:"bg-primary", in_progress:"bg-warning text-dark", resolved:"bg-success", escalated:"bg-danger", closed:"bg-dark"};
+  return `<span class="badge ${map[status]||'bg-secondary'} text-uppercase">${status.replace('_',' ')}</span>`;
+}
+
+function ticketRow(t){
+  const assignOptions = USERS.filter(u=>["agent","admin"].includes(u.role))
+    .map(u=>`<option value="${u.id}" ${t.assigned_to===u.id?'selected':''}>${u.name}</option>`).join("");
+  const deleteBtn = (CURRENT_USER.role==="agent" || CURRENT_USER.role==="admin") ?
+    `<button class="btn btn-sm btn-outline-danger delete-btn" data-id="${t.id}" title="Delete"><i class="bi bi-trash"></i></button>` : "";
+
+  return `
+    <tr class="ticket-row" data-id="${t.id}">
+      <td>#${t.id}</td>
+      <td class="text-truncate" style="max-width:200px">${t.title}</td>
+      <td>${priorityBadge(t.priority)}</td>
+      <td>
+        <select class="form-select form-select-sm status-select" data-id="${t.id}">
+          ${["open","in_progress","resolved","escalated","closed"].map(s=>`<option ${t.status===s?'selected':''}>${s}</option>`).join("")}
+        </select>
+      </td>
+      <td>${t.channel||'-'}</td>
+      <td>${t.category||'-'}</td>
+      <td>${t.created_at ? new Date(t.created_at).toLocaleString():'-'}</td>
+      <td class="d-flex gap-1">
+        <select class="form-select form-select-sm assign-select" data-id="${t.id}">
+          <option value="">Unassigned</option>
+          ${assignOptions}
+        </select>
+        ${deleteBtn}
+      </td>
+    </tr>`;
+}
+
+/* --- Fetch + render tickets --- */
+async function refresh(){
+  const statusFilter = document.getElementById('filterStatus').value;
+  const search = document.getElementById('searchInput').value;
+
+  const resp = await fetch(`{{ url_for('tickets_api') }}?page=${currentPage}&per_page=${perPage}&status=${statusFilter}&search=${encodeURIComponent(search)}`);
+  const data = await resp.json();
+
+  // Render tickets
+  if(data.tickets && data.tickets.length){
+    document.getElementById('ticketsTable').innerHTML = data.tickets.map(ticketRow).join("");
+  } else {
+    document.getElementById('ticketsTable').innerHTML = `<tr><td colspan="8" class="text-center text-muted">No tickets found</td></tr>`;
+  }
+
+  // Render pagination
+  renderPagination(data.pagination.page, data.pagination.total_pages);
+
+  // Bind row events
+  bindEvents();
+}
+
+function renderPagination(page, pages){
+  const container = document.getElementById('pagination');
+  if(pages <= 1){ container.innerHTML=""; return; }
+
+  container.innerHTML = `
+    <nav><ul class="pagination justify-content-end mb-0">
+      <li class="page-item ${page<=1?'disabled':''}">
+        <a class="page-link" href="#" data-page="${page-1}">Prev</a>
+      </li>
+      ${Array.from({length: pages}, (_,i)=>`
+        <li class="page-item ${i+1===page?'active':''}">
+          <a class="page-link" href="#" data-page="${i+1}">${i+1}</a>
+        </li>`).join("")}
+      <li class="page-item ${page>=pages?'disabled':''}">
+        <a class="page-link" href="#" data-page="${page+1}">Next</a>
+      </li>
+    </ul></nav>`;
+
+  container.querySelectorAll("a.page-link").forEach(el=>{
+    el.addEventListener("click", e=>{
+      e.preventDefault();
+      currentPage = parseInt(el.dataset.page);
+      refresh();
+    });
+  });
+}
+
+/* --- Event bindings --- */
+function bindEvents(){
+  // Status change
+  document.querySelectorAll('.status-select').forEach(el=>{
+    el.addEventListener('change', async e=>{
+      const id = e.target.dataset.id;
+      await fetch(`{{ url_for('ticket_update', ticket_id=0) }}`.replace('/0','/'+id),{
+        method:"PATCH",
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({status:e.target.value})
+      });
+      refresh();
+    });
+  });
+
+  // Assignment change
+  document.querySelectorAll('.assign-select').forEach(el=>{
+    el.addEventListener('change', async e=>{
+      const id = e.target.dataset.id;
+      const assigned_to = e.target.value ? parseInt(e.target.value) : null;
+      await fetch(`{{ url_for('ticket_update', ticket_id=0) }}`.replace('/0','/'+id),{
+        method:"PATCH",
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({assigned_to})
+      });
+      refresh();
+    });
+  });
+
+  // Delete ticket
+  document.querySelectorAll('.delete-btn').forEach(btn=>{
+    btn.addEventListener('click', async e=>{
+      const id = btn.dataset.id;
+      if(confirm("Delete ticket #"+id+"?")){
+        await fetch(`{{ url_for('ticket_update', ticket_id=0) }}`.replace('/0','/'+id), {method:"DELETE"});
+        refresh();
+      }
+    });
+  });
+
+  // Row click -> show details
+  document.querySelectorAll('.ticket-row').forEach(row=>{
+    row.addEventListener('click', async e=>{
+      if(e.target.closest('.form-select') || e.target.closest('.btn')) return;
+      const id = row.dataset.id;
+      const resp = await fetch(`{{ url_for('tickets_api') }}?id=${id}`);
+      const data = await resp.json();
+      showTicketDetails(data);
+    });
+  });
+}
+
+/* --- Ticket drawer --- */
+function showTicketDetails(ticket){
+  const container = document.getElementById("ticketDetails");
+  const cleanDesc = ticket.description ? ticket.description.replace(/%%|&[#\w]+;/g,'') : '';
+
+  container.innerHTML = `
+    <h5 class="mb-1">${ticket.title}</h5>
+    <p class="text-muted small mb-3">#${ticket.id} • ${ticket.created_at ? new Date(ticket.created_at).toLocaleString():'-'}</p>
+    <div class="d-flex flex-wrap gap-3 mb-2">
+      <div><strong>Priority:</strong> ${priorityBadge(ticket.priority)}</div>
+      <div><strong>Status:</strong> ${statusBadge(ticket.status)}</div>
+      <div><strong>Channel:</strong> ${ticket.channel||'-'}</div>
+      <div><strong>Category:</strong> ${ticket.category||'-'}</div>
+    </div>
+    <hr>
+    <div class="whitespace-prewrap">${cleanDesc}</div>
+  `;
+
+  const replySection = document.getElementById('replySection');
+  if((ticket.channel==="email" && ticket.email) || ["admin","agent"].includes(CURRENT_USER.role)){
+    replySection.style.display='block';
+  } else {
+    replySection.style.display='none';
+  }
+
+  document.getElementById('replyMessage').value='';
+  document.getElementById('replyStatus').innerText='';
+
+  document.getElementById('sendReplyBtn').onclick = async ()=>{
+    const message = document.getElementById('replyMessage').value.trim();
+    if(!message) return alert("Message cannot be empty.");
+    if(!ticket.email) return alert("No email available to reply.");
+    const resp = await fetch(`{{ url_for('reply_ticket', ticket_id=0) }}`.replace('/0','/'+ticket.id), {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message})
+    });
+    if(resp.ok){
+      document.getElementById('replyStatus').innerText='Reply sent successfully!';
+      document.getElementById('replyMessage').value='';
+    } else {
+      let errText = '';
+      try { const err = await resp.json(); errText = err.error||''; } catch(e) {}
+      document.getElementById('replyStatus').innerText='Failed to send reply: '+errText;
+    }
+  };
+
+  new bootstrap.Offcanvas(document.getElementById('ticketDrawer')).show();
+}
+
+/* --- Form + filters --- */
+document.getElementById('createForm').addEventListener('submit', async e=>{
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target).entries());
+  const resp = await fetch("{{ url_for('tickets_api') }}",{
+    method:"POST",
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(data)
+  });
+  if(resp.ok){ e.target.reset(); refresh(); }
+});
+
+document.getElementById('filterStatus').addEventListener('change', ()=>{currentPage=1; refresh();});
+document.getElementById('searchInput').addEventListener('input', ()=>{currentPage=1; refresh();});
+
+/* Auto-refresh every 10 seconds */
+const evtSource = new EventSource("{{ url_for('tickets_stream') }}");
+
+evtSource.onmessage = function(event){
+    const newTickets = JSON.parse(event.data);
+    // Merge new tickets with existing table
+    const tbody = document.getElementById('ticketsTable');
+    newTickets.forEach(t => {
+        // Prevent duplicates
+        if(!tbody.querySelector(`tr[data-id="${t.id}"]`)){
+            tbody.insertAdjacentHTML('afterbegin', ticketRow(t));
+        }
+    });
+    bindEvents();  // re-bind events for new rows
+};
+</script>
+
+<style>
+.card { border-radius: 1rem; }
+.table thead th { font-weight: 600; }
+.table-hover tbody tr:hover { background-color: rgba(0,0,0,.05); cursor: pointer; }
+.badge { font-size: 0.8rem; padding: 0.4em 0.6em; }
+#searchInput { min-width: 150px; }
+#filterStatus { min-width: 130px; }
+.offcanvas { background: #121a36; color: #e9eef6; }
+.table td { max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.table tbody tr { transition: transform .08s ease; }
+.table tbody tr:hover { transform: translateY(-1px); }
+</style>
+{% endblock %}

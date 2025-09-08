@@ -1,0 +1,28 @@
+Flask==3.0.3
+Flask-Login==0.6.3
+Flask-SQLAlchemy==3.1.1
+Flask-WTF==1.2.1
+email-validator==2.1.1
+WTForms==3.1.2
+APScheduler==3.10.4
+python-dotenv==1.0.1
+
+# AI models
+openai==1.9.0
+google-generativeai==0.8.2
+
+# Security and auth
+bcrypt==4.1.2
+Flask-Mail==0.9.1
+Flask-Uploads==0.2.1
+Flask-Cors==4.0.0
+Flask-SocketIO==5.3.6
+
+# Async / background jobs
+eventlet==0.40.3
+celery==5.3.6
+
+# Data / analytics
+pandas==2.2.2
+matplotlib==3.9.0
+wordcloud==1.9.3

@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- KPI Cards -->
+<div class="row g-4 mb-4">
+  <div class="col-md-3">
+    <div class="card h-100 border-0 shadow-lg rounded-3 hover-card text-center p-3">
+      <h6 class="text-muted">Open Tickets</h6>
+      <a href="{{ url_for('tickets_page') }}?status=open"
+         class="display-6 fw-bold text-primary d-block text-decoration-none">
+        {{ open_t }}
+      </a>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card h-100 border-0 shadow-lg rounded-3 hover-card text-center p-3">
+      <h6 class="text-muted">Resolved</h6>
+      <a href="{{ url_for('tickets_page') }}?status=resolved"
+         class="display-6 fw-bold text-success d-block text-decoration-none">
+        {{ resolved }}
+      </a>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card h-100 border-0 shadow-lg rounded-3 hover-card text-center p-3">
+      <h6 class="text-muted">Escalated</h6>
+      <a href="{{ url_for('tickets_page') }}?status=escalated"
+         class="display-6 fw-bold text-warning d-block text-decoration-none">
+        {{ escalated }}
+      </a>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card h-100 border-0 shadow-lg rounded-3 hover-card text-center p-3">
+      <h6 class="text-muted">Total Tickets</h6>
+      <a href="{{ url_for('tickets_page') }}"
+         class="display-6 fw-bold text-dark d-block text-decoration-none">
+        {{ total }}
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-4 mb-4">
+  <div class="col-md-6">
+    <div class="card border-0 shadow-lg rounded-3 p-4">
+      <h5 class="fw-semibold text-dark mb-3">Tickets (Last 7 Days)</h5>
+      <canvas id="weeklyChart" height="200"></canvas>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card border-0 shadow-lg rounded-3 p-4">
+      <h5 class="fw-semibold text-dark mb-3">Tickets by Status</h5>
+      <canvas id="statusChart" height="200"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Metrics Row -->
+<div class="row g-4 mb-4">
+  <div class="col-md-4">
+    <div class="card border-0 shadow-lg rounded-3 text-center p-4">
+      <h6 class="fw-semibold text-dark">Avg First Response</h6>
+      <div class="display-6 text-primary fw-bold">
+        {{ (avg_first_response_minutes or 0)|round(1) }}m
+      </div>
+      <small class="text-muted">Time until first reply</small>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 shadow-lg rounded-3 text-center p-4">
+      <h6 class="fw-semibold text-dark">SLA Compliance</h6>
+      <div class="display-6 text-success fw-bold">
+        {{ sla_compliance or 95 }}%
+      </div>
+      <small class="text-muted">Within response deadlines</small>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 shadow-lg rounded-3 text-center p-4">
+      <h6 class="fw-semibold text-dark">Customer Satisfaction</h6>
+      <div class="display-6 text-warning fw-bold">
+        {{ csat_score or 4.5 }}/5
+      </div>
+      <small class="text-muted">From ticket surveys</small>
+    </div>
+  </div>
+</div>
+
+<!-- Floating Chatbot Button -->
+<button id="chatbotBtn" class="btn btn-primary shadow-lg d-flex align-items-center justify-content-center"
+        style="position:fixed; bottom:25px; right:25px; width:65px; height:65px; border-radius:50%;">
+  💬
+</button>
+
+<script>
+async function loadWeekly() {
+  const resp = await fetch("{{ url_for('analytics_weekly') }}");
+  const data = await resp.json();
+  new Chart(document.getElementById('weeklyChart'), {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.date),
+      datasets: [{
+        label: 'Tickets',
+        data: data.map(d => d.count),
+        borderColor: '#2563eb',
+        backgroundColor: 'rgba(37,99,235,0.1)',
+        fill: true,
+        tension: 0.3
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true } }
+    }
+  });
+}
+
+async function loadStatus() {
+  const resp = await fetch("{{ url_for('analytics_kpis') }}");
+  const data = await resp.json();
+  new Chart(document.getElementById('statusChart'), {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(data),
+      datasets: [{
+        data: Object.values(data),
+        backgroundColor: ['#3b82f6','#22c55e','#f59e0b','#ef4444']
+      }]
+    },
+    options: {
+      plugins: { legend: { position: 'bottom' } }
+    }
+  });
+}
+
+loadWeekly();
+loadStatus();
+
+document.getElementById('chatbotBtn').addEventListener('click', () => {
+  window.location.href = "{{ url_for('chatbot') }}";
+});
+</script>
+
+{% endblock %}

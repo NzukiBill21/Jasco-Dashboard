@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}Reports & Analytics — Smart Support{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">
+    <div>
+      <h2 class="fw-bold mb-0">Reports & Insights</h2>
+      <small class="text-muted">Live operational metrics driven from tickets</small>
+    </div>
+
+    <div class="d-flex gap-2 align-items-center">
+      <label class="mb-0 me-2 text-muted small">Range</label>
+      <select id="rangeSelect" class="form-select form-select-sm">
+        <option value="7">Last 7 days</option>
+        <option value="14" selected>Last 14 days</option>
+        <option value="30">Last 30 days</option>
+      </select>
+      <button id="refreshNow" class="btn btn-outline-secondary btn-sm">Refresh</button>
+      <button id="exportCsv" class="btn btn-primary btn-sm">Export CSV</button>
+    </div>
+  </div>
+
+  <!-- KPI Cards -->
+  <div class="row g-3">
+    <div class="col-md-3">
+      <div class="card p-3 shadow-sm h-100">
+        <small class="text-muted">Total Tickets</small>
+        <div id="k-total" class="h3 fw-bold mt-2">--</div>
+        <small id="k-last" class="text-muted">Updated: --</small>
+      </div>
+    </div>
+
+    <div class="col-md-3">
+      <div class="card p-3 shadow-sm h-100">
+        <small class="text-muted">Open</small>
+        <div id="k-open" class="h3 text-primary fw-bold mt-2">--</div>
+        <small class="text-muted">Urgent: <span id="k-urgent">--</span></small>
+      </div>
+    </div>
+
+    <div class="col-md-3">
+      <div class="card p-3 shadow-sm h-100">
+        <small class="text-muted">Avg First Response</small>
+        <div id="k-fr" class="h3 text-warning fw-bold mt-2">--</div>
+        <small class="text-muted">mins</small>
+      </div>
+    </div>
+
+    <div class="col-md-3">
+      <div class="card p-3 shadow-sm h-100">
+        <small class="text-muted">Avg Resolution</small>
+        <div id="k-res" class="h3 text-success fw-bold mt-2">--</div>
+        <small class="text-muted">hours • SLA breaches: <span id="k-sla">--</span></small>
+      </div>
+    </div>
+  </div>
+
+  <!-- charts -->
+  <div class="row g-3 mt-3">
+    <div class="col-lg-7">
+      <div class="card p-3 shadow-sm h-100">
+        <div class="d-flex justify-content-between">
+          <h6 class="mb-3 fw-semibold">Tickets Trend</h6>
+          <small class="text-muted">Tickets created per day</small>
+        </div>
+        <canvas id="trendChart" height="160"></canvas>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card p-3 shadow-sm h-100">
+        <h6 class="mb-3 fw-semibold">Status & Priority</h6>
+        <div class="row">
+          <div class="col-12 mb-3">
+            <canvas id="statusDonut" height="120"></canvas>
+          </div>
+          <div class="col-12">
+            <h6 class="small text-muted mb-2">By priority</h6>
+            <canvas id="priorityBar" height="120"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- bottom: top agents -->
+  <div class="row g-3 mt-3">
+    <div class="col-12">
+      <div class="card p-3 shadow-sm">
+        <div class="d-flex justify-content-between align-items-center">
+          <h6 class="mb-0 fw-semibold">Top Agents (Assigned Tickets)</h6>
+          <small class="text-muted">Agent workload</small>
+        </div>
+        <div class="mt-3" id="agentsList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+  let trendChart = null;
+  let statusDonut = null;
+  let priorityBar = null;
+
+  async function fetchReportsData(days = 14) {
+    try {
+      const res = await fetch(`/api/reports/data?days=${days}`);
+      if (!res.ok) throw new Error("Failed to fetch");
+      const data = await res.json();
+      applyReportsData(data);
+    } catch (err) {
+      console.error("Fetch reports error:", err);
+    }
+  }
+
+  function applyReportsData(data) {
+    // KPIs
+    document.getElementById('k-total').innerText = data.total ?? 0;
+    document.getElementById('k-open').innerText = data.counts.open ?? 0;
+    document.getElementById('k-urgent').innerText = data.urgent_open ?? 0;
+    document.getElementById('k-fr').innerText = data.avg_first_response_minutes ?? "—";
+    document.getElementById('k-res').innerText = data.avg_resolution_hours ?? "—";
+    document.getElementById('k-sla').innerText = data.sla_breaches ?? 0;
+    document.getElementById('k-last').innerText = "Updated: " + (data.timestamp || "-");
+
+    // Trend chart
+    const labels = data.trend.map(x => x.date);
+    const values = data.trend.map(x => x.count);
+    const tctx = document.getElementById('trendChart').getContext('2d');
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(tctx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Tickets',
+          data: values,
+          borderColor: '#2563eb',
+          backgroundColor: 'rgba(37,99,235,0.08)',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 3
+        }]
+      },
+      options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+    });
+
+    // Status donut
+    const slabels = Object.keys(data.status_distribution || {});
+    const svalues = Object.values(data.status_distribution || {});
+    const sctx = document.getElementById('statusDonut').getContext('2d');
+    if (statusDonut) statusDonut.destroy();
+    statusDonut = new Chart(sctx, {
+      type: 'doughnut',
+      data: { labels: slabels, datasets: [{ data: svalues, backgroundColor: ['#3b82f6','#f59e0b','#10b981','#ef4444'] }] },
+      options: { plugins: { legend: { position: 'bottom' } } }
+    });
+
+    // Priority bar
+    const plabels = Object.keys(data.by_priority || {});
+    const pvalues = Object.values(data.by_priority || {});
+    const pctx = document.getElementById('priorityBar').getContext('2d');
+    if (priorityBar) priorityBar.destroy();
+    priorityBar = new Chart(pctx, {
+      type: 'bar',
+      data: { labels: plabels, datasets: [{ label: 'Tickets', data: pvalues, backgroundColor: ['#ef4444','#f59e0b','#3b82f6','#6b7280'] }] },
+      options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+    });
+
+    // Top agents
+    const agents = data.top_agents || [];
+    const agentsListContainer = document.getElementById('agentsList');
+    if (!agents.length) {
+      agentsListContainer.innerHTML = '<div class="text-muted">No agents with assigned tickets yet.</div>';
+    } else {
+      agentsListContainer.innerHTML = agents.map(a => `
+        <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+          <div>
+            <div class="fw-semibold">${a.name}</div>
+            <div class="small text-muted">ID: ${a.id}</div>
+          </div>
+          <div class="text-end">
+            <div class="h5 mb-0">${a.tickets}</div>
+            <small class="text-muted">assigned</small>
+          </div>
+        </div>`).join('');
+    }
+  }
+
+  // UI Controls
+  document.getElementById('refreshNow').addEventListener('click', () => {
+    fetchReportsData(parseInt(document.getElementById('rangeSelect').value, 10));
+  });
+
+  document.getElementById('exportCsv').addEventListener('click', async () => {
+    const days = parseInt(document.getElementById('rangeSelect').value, 10);
+    const res = await fetch(`/api/reports/data?days=${days}`);
+    const data = await res.json();
+    const rows = [['date','count']].concat(data.trend.map(r => [r.date, r.count]));
+    const csv = rows.map(r => r.map(String).map(c => `"${c.replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tickets_trend_${(new Date()).toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  const userAutoRefresh = {{ 'true' if auto_refresh else 'false' }};
+  let refreshInterval = null;
+  function startAutoRefresh() {
+    if (refreshInterval) clearInterval(refreshInterval);
+    if (userAutoRefresh) {
+      refreshInterval = setInterval(() => fetchReportsData(parseInt(document.getElementById('rangeSelect').value, 10)), 15000);
+    }
+  }
+
+  fetchReportsData(parseInt(document.getElementById('rangeSelect').value, 10));
+  startAutoRefresh();
+  document.getElementById('rangeSelect').addEventListener('change', () => {
+    fetchReportsData(parseInt(document.getElementById('rangeSelect').value, 10));
+    startAutoRefresh();
+  });
+</script>
+
+<style>
+  .card { border-radius: 0.75rem; }
+</style>
+{% endblock %}

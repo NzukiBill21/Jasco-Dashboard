@@ -1,0 +1,418 @@
+
+{% extends "base.html" %}
+{% block title %}Settings - Jasco{% endblock %}
+
+{% block content %}
+<link href="https://cdn.jsdelivr.net/npm/aos@2.3.4/dist/aos.css" rel="stylesheet">
+
+<style>
+:root {
+  --accent-primary: #0d6efd;
+  --accent-secondary: #6f42c1;
+  --accent-danger: #dc3545;
+  --glass-bg: rgba(255, 255, 255, 0.45);
+  --shadow-soft: 0 15px 40px rgba(15,23,42,0.1);
+}
+
+body {
+  background: linear-gradient(180deg,#f8fbff 0%, #ecf5ff 100%);
+  overflow-x: hidden;
+  position: relative;
+}
+
+/* Ocean bubbles */
+.ocean-bubble {
+  position: absolute;
+  border-radius: 50%;
+  opacity: .18;
+  filter: blur(18px);
+  animation: drift 28s infinite ease-in-out alternate;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.bubble-1{ width:280px;height:280px; left:-60px; top:100px; background:#cfe8ff; animation-duration:34s;}
+.bubble-2{ width:160px;height:160px; right:-50px; top:180px; background:#dcdcff; animation-duration:40s;}
+.bubble-3{ width:420px;height:420px; left:20%; bottom:-180px; background:#e6f7ff; animation-duration:46s; opacity:.1;}
+.bubble-4{ width:200px;height:200px; right:15%; bottom:-120px; background:#ffe6ff; animation-duration:38s;}
+@keyframes drift { 
+  0%{ transform:translateY(0) translateX(0) scale(1);}
+  50%{ transform:translateY(-50px) translateX(25px) scale(1.05);}
+  100%{ transform:translateY(0) translateX(0) scale(1);}
+}
+
+/* Glass cards */
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(180%);
+  border-radius: 18px;
+  box-shadow: var(--shadow-soft);
+  transition: transform .3s ease, box-shadow .3s ease;
+}
+.glass-card:hover { transform: translateY(-6px); box-shadow: 0 20px 50px rgba(15,23,42,0.14); }
+
+/* Sidebar */
+.settings-sidebar .list-group-item {
+  border:none; border-radius:12px; margin:6px; padding:14px 16px;
+  transition: all .35s ease;
+}
+.settings-sidebar .list-group-item i {
+  font-size:1.2rem; 
+  transition: transform .35s ease, color .35s ease;
+}
+.settings-sidebar .list-group-item:hover i { 
+  transform:translateY(-4px) rotate(6deg) scale(1.1);
+  color:var(--accent-primary);
+  filter:drop-shadow(0 4px 14px rgba(13,110,253,.18));
+}
+.list-group-item.active {
+  background:linear-gradient(135deg,var(--accent-primary),var(--accent-secondary));
+  color:#fff !important; font-weight:600;
+  box-shadow:0 8px 28px rgba(108,47,196,.2);
+}
+
+/* Profile pic */
+.profile-preview {
+  width:130px;height:130px;border-radius:50%;
+  object-fit:cover;border:4px solid #fff;
+  box-shadow:0 12px 28px rgba(2,6,23,.15);
+  transition: transform .3s, box-shadow .3s;
+}
+.profile-preview:hover { transform:scale(1.05); box-shadow:0 18px 40px rgba(2,6,23,.22); }
+
+/* Forms */
+.settings-form .form-control, .settings-form .form-select {
+  border-radius:12px; padding:.75rem 1rem;
+}
+.btn-pill { border-radius:999px; padding:.55rem 1.2rem; }
+
+/* Danger zone */
+.danger-card { border:1px solid var(--accent-danger); }
+
+/* Tables & badges */
+.table th, .table td { vertical-align: middle; }
+.badge { font-size: .75rem; font-weight:500; }
+
+/* Workflow cards */
+#workflowContainer .glass-card {
+  transition: transform .3s ease, box-shadow .3s ease;
+}
+#workflowContainer .glass-card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 20px 50px rgba(15,23,42,0.14);
+}
+</style>
+
+<!-- Background bubbles -->
+<div class="ocean-bubble bubble-1"></div>
+<div class="ocean-bubble bubble-2"></div>
+<div class="ocean-bubble bubble-3"></div>
+<div class="ocean-bubble bubble-4"></div>
+
+<div class="container-fluid py-4">
+  <div class="row g-4">
+    <!-- Sidebar -->
+    <div class="col-md-3 col-lg-2">
+      <div class="glass-card p-3 settings-sidebar">
+        <div class="text-center mb-3">
+          <img src="{{ url_for('get_profile_pic', user_id=current_user.id) }}" alt="avatar" class="profile-preview mb-2">
+          <div class="fw-semibold">{{ current_user.name }}</div>
+          <div class="text-muted small">{{ current_user.email }}</div>
+        </div>
+        <div class="list-group">
+          {% set tabs = ['profile','team','channels','workflows','productivity','tickets','sla'] %}
+          {% for t in tabs %}
+          <a href="{{ url_for('settings_page', tab=t) }}" 
+             class="list-group-item d-flex align-items-center {% if active_tab==t %}active{% endif %}" 
+             data-aos="fade-right" data-aos-delay="{{ loop.index0*50 }}">
+            <i class="bi bi-person floaty me-2"></i> {{ t|capitalize }}
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Main content -->
+    <div class="col-md-9 col-lg-10">
+      <div class="glass-card p-4" data-aos="fade-up">
+
+        <!-- PROFILE TAB -->
+        {% if active_tab == 'profile' %}
+          <h5>Profile Settings</h5>
+          <form action="{{ url_for('upload_profile_pic') }}" method="POST" enctype="multipart/form-data" class="settings-form mb-4">
+            <label class="form-label">Update Profile Picture</label>
+            <input type="file" name="profile_pic" class="form-control mb-2" accept="image/*">
+            <button type="submit" class="btn btn-primary btn-pill">Upload</button>
+          </form>
+
+          <form action="{{ url_for('update_profile') }}" method="POST" class="settings-form mb-4">
+            <div class="mb-3">
+              <label class="form-label">Full Name</label>
+              <input type="text" name="name" value="{{ current_user.name }}" class="form-control" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Email</label>
+              <input type="email" name="email" value="{{ current_user.email }}" class="form-control" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Password (leave blank to keep unchanged)</label>
+              <input type="password" name="password" class="form-control">
+            </div>
+            <button type="submit" class="btn btn-primary btn-pill">Save Changes</button>
+          </form>
+
+          <!-- Danger Zone -->
+          <div class="glass-card danger-card p-3 mt-4">
+            <h5 class="mb-2 text-danger">Danger Zone</h5>
+            <p class="small text-muted">Account-level destructive actions.</p>
+            {% if current_user.role == 'admin' %}
+            <form action="{{ url_for('delete_account') }}" method="POST" onsubmit="return confirm('Are you absolutely sure?')">
+              <button class="btn btn-outline-danger btn-pill"><i class="bi bi-trash me-1"></i> Delete account</button>
+            </form>
+            {% else %}
+              <button class="btn btn-outline-danger btn-pill" disabled>Delete account</button>
+            {% endif %}
+          </div>
+
+        <!-- TEAM TAB -->
+        {% elif active_tab == 'team' %}
+          <h5>Team Members</h5>
+          <div class="d-flex justify-content-between mb-3">
+            <button class="btn btn-primary btn-pill" data-bs-toggle="modal" data-bs-target="#inviteMemberModal">
+              <i class="bi bi-person-plus me-2"></i> Invite Member
+            </button>
+          </div>
+
+          <div class="mb-3 d-flex gap-2 flex-wrap">
+            <input type="text" id="teamSearch" class="form-control" placeholder="Search by name or email" style="max-width:300px;">
+            <select id="roleFilter" class="form-select" style="max-width:180px;">
+              <option value="">All Roles</option>
+              <option value="admin">Admin</option>
+              <option value="member">Member</option>
+              <option value="viewer">Viewer</option>
+            </select>
+          </div>
+
+          <div class="table-responsive glass-card p-3">
+            <table class="table table-borderless align-middle" id="teamTable">
+              <thead>
+                <tr class="text-muted small">
+                  <th>Avatar</th><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for member in team_members %}
+                <tr>
+                  <td><img src="{{ url_for('get_profile_pic', user_id=member.id) }}" class="rounded-circle" width="40" height="40"></td>
+                  <td>{{ member.name }}</td>
+                  <td>{{ member.email }}</td>
+                  <td>
+                    <span class="badge {% if member.role=='admin' %}bg-danger{% elif member.role=='member' %}bg-primary{% else %}bg-secondary{% endif %}">
+                      {{ member.role|capitalize }}
+                    </span>
+                  </td>
+                  <td>{% if member.is_active %}<span class="text-success small">Active</span>{% else %}<span class="text-muted small">Inactive</span>{% endif %}</td>
+                  <td class="text-end">
+                    <button class="btn btn-sm btn-outline-secondary me-1" title="Edit" onclick="editTeamMember({{ member.id }})"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-sm btn-outline-danger" title="Remove" onclick="removeTeamMember({{ member.id }}, '{{ member.name }}')"><i class="bi bi-trash"></i></button>
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="text-center text-muted py-3">No team members found.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+        <!-- CHANNELS TAB -->
+        {% elif active_tab == 'channels' %}
+          <h5>Channel Integrations</h5>
+          <p class="text-muted mb-3">Toggle notification channels and integrations.</p>
+          <div class="row g-3">
+            {% for channel in channels_list %}
+            <div class="col-md-6">
+              <div class="glass-card p-3 d-flex justify-content-between align-items-center" data-aos="fade-up" data-aos-delay="{{ loop.index0*50 }}">
+                <div>
+                  <h6>{{ channel.name }}</h6>
+                  <small class="text-muted">Status: {{ channel.status }}</small>
+                </div>
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="toggle-{{ loop.index }}" {% if channel.status=='Active' %}checked{% endif %} onchange="toggleChannel('{{ channel.id }}', this.checked)">
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+
+        <!-- WORKFLOWS TAB -->
+{% elif active_tab == 'workflows' %}
+  <h5>Workflows</h5>
+  <p class="text-muted mb-3">Manage automation workflows and tasks.</p>
+
+  <div class="d-flex justify-content-end mb-3">
+    <button class="btn btn-primary btn-pill" data-bs-toggle="modal" data-bs-target="#addWorkflowModal">
+      <i class="bi bi-plus-lg me-1"></i> Add New Workflow
+    </button>
+  </div>
+
+  <div class="row g-3" id="workflowContainer">
+    {% for wf in workflows %}
+    <div class="col-md-6 col-lg-4">
+      <div class="glass-card p-3 d-flex flex-column justify-content-between h-100" data-aos="fade-up" id="workflow-card-{{ wf.id }}">
+        <div>
+          <h6>{{ wf.name }}</h6>
+          <small class="text-muted">{{ wf.description }}</small>
+          <div class="mt-2">
+            <span class="badge bg-info text-dark">{{ wf.trigger_type }}</span>
+            <span class="badge {% if wf.status=='Active' %}bg-success{% elif wf.status=='Paused' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ wf.status }}</span>
+          </div>
+        </div>
+        <div class="mt-3 d-flex justify-content-between">
+          <button class="btn btn-sm btn-success" onclick="runWorkflow({{ wf.id }})"><i class="bi bi-play-fill"></i> Run</button>
+          <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editWorkflowModal{{ wf.id }}"><i class="bi bi-pencil"></i> Edit</button>
+          <button class="btn btn-sm btn-outline-danger" onclick="deleteWorkflow({{ wf.id }}, '{{ wf.name }}')"><i class="bi bi-trash"></i> Delete</button>
+        </div>
+        <div class="mt-2 small text-muted workflow-log" id="log-{{ wf.id }}" style="max-height:80px; overflow-y:auto;">
+          Last run: {{ wf.last_run or 'Never' }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Edit Workflow Modal -->
+    <div class="modal fade" id="editWorkflowModal{{ wf.id }}" tabindex="-1" aria-labelledby="editWorkflowLabel{{ wf.id }}" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <form onsubmit="saveWorkflow({{ wf.id }}); return false;">
+            <div class="modal-header">
+              <h5 class="modal-title" id="editWorkflowLabel{{ wf.id }}">Edit Workflow - {{ wf.name }}</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div class="mb-3">
+                <label class="form-label">Workflow Name</label>
+                <input type="text" class="form-control" name="name" value="{{ wf.name }}" required>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Description</label>
+                <textarea class="form-control" name="description">{{ wf.description }}</textarea>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Trigger Type</label>
+                <select class="form-select" name="trigger_type">
+                  <option value="Manual" {% if wf.trigger_type=='Manual' %}selected{% endif %}>Manual</option>
+                  <option value="Scheduled" {% if wf.trigger_type=='Scheduled' %}selected{% endif %}>Scheduled</option>
+                  <option value="Event" {% if wf.trigger_type=='Event' %}selected{% endif %}>Event</option>
+                </select>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Status</label>
+                <select class="form-select" name="status">
+                  <option value="Active" {% if wf.status=='Active' %}selected{% endif %}>Active</option>
+                  <option value="Paused" {% if wf.status=='Paused' %}selected{% endif %}>Paused</option>
+                  <option value="Inactive" {% if wf.status=='Inactive' %}selected{% endif %}>Inactive</option>
+                </select>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary btn-pill" data-bs-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-primary btn-pill">Save Changes</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Add Workflow Modal -->
+  <div class="modal fade" id="addWorkflowModal" tabindex="-1" aria-labelledby="addWorkflowLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form onsubmit="createWorkflow(); return false;">
+          <div class="modal-header">
+            <h5 class="modal-title" id="addWorkflowLabel">Add New Workflow</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label">Workflow Name</label>
+              <input type="text" class="form-control" name="name" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Description</label>
+              <textarea class="form-control" name="description"></textarea>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Trigger Type</label>
+              <select class="form-select" name="trigger_type">
+                <option value="Manual">Manual</option>
+                <option value="Scheduled">Scheduled</option>
+                <option value="Event">Event</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary btn-pill" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-pill">Create Workflow</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+        {% endif %}
+
+      </div>
+    </div>
+
+
+<script src="https://cdn.jsdelivr.net/npm/aos@2.3.4/dist/aos.js"></script>
+<script>
+AOS.init({once:true});
+
+// Team search + filter
+document.getElementById('teamSearch')?.addEventListener('input', filterTeam);
+document.getElementById('roleFilter')?.addEventListener('change', filterTeam);
+function filterTeam(){
+  const query = document.getElementById('teamSearch').value.toLowerCase();
+  const role = document.getElementById('roleFilter').value;
+  const rows = document.querySelectorAll('#teamTable tbody tr');
+  rows.forEach(row=>{
+    const name = row.children[1].textContent.toLowerCase();
+    const email = row.children[2].textContent.toLowerCase();
+    const r = row.children[3].textContent.toLowerCase();
+    row.style.display = ((name.includes(query) || email.includes(query)) && (role=='' || r==role)) ? '' : 'none';
+  });
+}
+
+// Workflows JS
+function runWorkflow(id){
+  fetch(`/api/workflows/${id}/run`, {method:'POST'})
+  .then(res=>res.json())
+  .then(data=>{
+    document.getElementById(`log-${id}`).textContent = `Last run: ${data.timestamp || 'Just now'} - Status: ${data.status}`;
+    alert(`Workflow "${data.name}" executed successfully!`);
+  });
+}
+function deleteWorkflow(id,name){
+  if(!confirm(`Are you sure you want to delete workflow "${name}"?`)) return;
+  fetch(`/api/workflows/${id}`, {method:'DELETE'})
+  .then(()=> document.getElementById(`workflow-card-${id}`).remove());
+}
+function saveWorkflow(id){
+  const modal = document.getElementById(`editWorkflowModal${id}`);
+  const form = modal.querySelector('form');
+  const data = Object.fromEntries(new FormData(form).entries());
+  fetch(`/api/workflows/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+  .then(res=>res.json())
+  .then(()=> { bootstrap.Modal.getInstance(modal).hide(); location.reload(); });
+}
+function createWorkflow(){
+  const modal = document.getElementById('addWorkflowModal');
+  const form = modal.querySelector('form');
+  const data = Object.fromEntries(new FormData(form).entries());
+  fetch('/api/workflows', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+  .then(res=>res.json())
+  .then(()=> { bootstrap.Modal.getInstance(modal).hide(); location.reload(); });
+}
+</script>
+
+{% endblock %}
